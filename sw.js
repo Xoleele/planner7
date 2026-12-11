@@ -1,7 +1,7 @@
 // IMPORTANTE: sube este número de versión cada vez que cambies los app-*.js, style.css
 // o index.html. Al cambiar, el navegador activará un service worker nuevo, borrará
 // el caché viejo y servirá los archivos actualizados.
-const CACHE_VERSION = 'v320';
+const CACHE_VERSION = 'v321';
 const CACHE_NAME = 'planner7-' + CACHE_VERSION;
 
 // Archivos de código de la app: siempre se intenta traer la versión más reciente
@@ -90,6 +90,12 @@ self.addEventListener('fetch', event => {
 
   // Supabase y recursos externos: siempre red, sin tocar el service worker.
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Conector MCP y pantalla de autorización OAuth: siempre red, sin caché.
+  if (url.pathname.startsWith('/api/') || url.pathname === '/mcp' ||
+      url.pathname.startsWith('/oauth/') || url.pathname.startsWith('/.well-known/')) {
     return;
   }
 

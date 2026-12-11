@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Autorizar acceso · Planner7</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .consent-text { font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+    .consent-list { font-size: 13px; line-height: 1.5; margin: 0 0 16px; padding-left: 18px; }
+    .consent-account { font-size: 12.5px; opacity: 0.75; margin: 0 0 16px; }
+    .consent-actions { display: flex; gap: 10px; }
+    .consent-actions .auth-submit-btn { flex: 1; }
+    .consent-deny { background: transparent !important; color: inherit !important; border: 1px solid currentColor !important; opacity: 0.8; }
+  </style>
+</head>
+<body class="not-logged-in">
+  <!-- Pantalla de autorización del conector MCP (OAuth 2.1 de Supabase Auth).
+       Supabase redirige aquí con ?authorization_id=… cuando Claude pide acceso. -->
+  <div id="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <img src="/icons/logo svg.png" alt="Planner7" height="28" style="width: auto;">
+      </div>
+
+      <div id="consent-loading" class="consent-text">Cargando…</div>
+
+      <form id="consent-login" class="auth-form hidden">
+        <p class="consent-text">Inicia sesión con tu cuenta de Planner7 para continuar.</p>
+        <div class="auth-field">
+          <label for="login-email">Correo electrónico</label>
+          <input type="email" id="login-email" placeholder="tu@email.com" required autocomplete="email">
+        </div>
+        <div class="auth-field">
+          <label for="login-password">Contraseña</label>
+          <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password">
+        </div>
+        <button type="submit" class="auth-submit-btn" id="login-btn"><span>Entrar</span></button>
+      </form>
+
+      <div id="consent-ask" class="auth-form hidden">
+        <p class="consent-text"><strong id="client-name"></strong> quiere acceder a tu agenda de Planner7.</p>
+        <ul class="consent-list">
+          <li>Ver tus tareas y actividades.</li>
+          <li>Crear, cambiar, completar y borrar tareas.</li>
+        </ul>
+        <p class="consent-account">Cuenta: <span id="user-email"></span> · <button type="button" class="auth-forgot-link" id="switch-account" style="display:inline;padding:0">Usar otra cuenta</button></p>
+        <div class="consent-actions">
+          <button type="button" class="auth-submit-btn consent-deny" id="deny-btn"><span>Rechazar</span></button>
+          <button type="button" class="auth-submit-btn" id="approve-btn"><span>Permitir</span></button>
+        </div>
+      </div>
+
+      <div id="consent-error" class="auth-error hidden"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script>
+    (function () {
+      // Mismo proyecto y misma sesión guardada que la app (localStorage del dominio).
+      const SUPABASE_URL = 'https://oewaoouxbswnoeqvctzr.supabase.co';
+      const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9ld2Fvb3V4YnN3bm9lcXZjdHpyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk2NDE2NTQsImV4cCI6MjA5NTIxNzY1NH0.39r7oMVkcvt7zw4-TrucW8aVUvDK11uJxd-dC1Ujhxs';
+      const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: { persistSession: true, detectSessionInUrl: false }
+      });
+
+      const $ = id => document.getElementById(id);
+      const authorizationId = new URLSearchParams(window.location.search).get('authorization_id');
+
+      function show(id) {
+        ['consent-loading', 'consent-login', 'consent-ask'].forEach(x => $(x).classList.toggle('hidden', x !== id));
+      }
+      function showError(message) {
+        $('consent-error').textContent = message;
+        $('consent-error').classList.remove('hidden');
+      }
+      function hideError() { $('consent-error').classList.add('hidden'); }
+
+      async function loadRequest() {
+        hideError();
+        show('consent-loading');
+        if (!authorizationId) {
+          show(null);
+          showError('Falta authorization_id. Vuelve a conectar Planner7 desde Claude.');
+          return;
+        }
+        const { data: { user } } = await sb.auth.getUser();
+        if (!user) { show('consent-login'); return; }
+
+        const { data, error } = await sb.auth.oauth.getAuthorizationDetails(authorizationId);
+        if (error || !data) {
+          show(null);
+          showError((error && error.message) || 'La solicitud de acceso no es válida o expiró.');
+          return;
+        }
+        // Si ya se había autorizado antes, Supabase devuelve directamente la redirección.
+        if (!data.authorization_id && data.redirect_url) {
+          window.location.href = data.redirect_url;
+          return;
+        }
+        $('client-name').textContent = (data.client && data.client.name) || 'Una aplicación';
+        $('user-email').textContent = user.email || '';
+        show('consent-ask');
+      }
+
+      async function decide(approve) {
+        hideError();
+        $('approve-btn').disabled = true;
+        $('deny-btn').disabled = true;
+        const fn = approve ? sb.auth.oauth.approveAuthorization : sb.auth.oauth.denyAuthorization;
+        const { data, error } = await fn.call(sb.auth.oauth, authorizationId);
+        if (error || !data || !data.redirect_url) {
+          $('approve-btn').disabled = false;
+          $('deny-btn').disabled = false;
+          showError((error && error.message) || 'No se pudo completar la autorización.');
+          return;
+        }
+        window.location.href = data.redirect_url;
+      }
+
+      $('consent-login').addEventListener('submit', async e => {
+        e.preventDefault();
+        hideError();
+        $('login-btn').disabled = true;
+        const { error } = await sb.auth.signInWithPassword({
+          email: $('login-email').value.trim(),
+          password: $('login-password').value
+        });
+        $('login-btn').disabled = false;
+        if (error) { showError('Correo o contraseña incorrectos.'); return; }
+        loadRequest();
+      });
+      $('approve-btn').addEventListener('click', () => decide(true));
+      $('deny-btn').addEventListener('click', () => decide(false));
+      $('switch-account').addEventListener('click', async () => {
+        await sb.auth.signOut();
+        loadRequest();
+      });
+
+      loadRequest().catch(err => { show(null); showError('Error inesperado: ' + err.message); });
+    })();
+  </script>
+</body>
+</html>

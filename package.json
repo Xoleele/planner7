@@ -4,7 +4,8 @@
   "description": "Sleek and minimalist weekly planner calendar application",
   "main": "index.html",
   "scripts": {
-    "dev": "npx http-server -c-1 -p 3000"
+    "dev": "npx http-server -c-1 -p 3000",
+    "test:mcp": "node tests/mcp-logic.cjs && node tests/mcp-server.cjs"
   },
   "keywords": [
     "calendar",
@@ -16,6 +17,8 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@supabase/supabase-js": "^2.106.1"
+    "@supabase/supabase-js": "^2.106.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.1.0"
   }
 }
