@@ -1,0 +1,17 @@
+{
+  "rewrites": [
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/oauth-protected-resource" },
+    { "source": "/.well-known/oauth-protected-resource/:path*", "destination": "/api/oauth-protected-resource" },
+    { "source": "/oauth/consent", "destination": "/oauth/consent.html" }
+  ],
+  "functions": {
+    "api/mcp.js": {
+      "includeFiles": "{app-1-core.js,app-2-calendario.js,app-3-tareas.js,app-5-etiquetas.js,app-6-herramientas.js}",
+      "maxDuration": 30
+    },
+    "api/oauth-protected-resource.js": {
+      "includeFiles": "app-1-core.js"
+    }
+  }
+}
